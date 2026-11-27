@@ -1,0 +1,64 @@
+from datetime import date
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from churn_risk.api import app
+from churn_risk.database import Base, get_db
+from churn_risk.models import Customer, FeatureSnapshot, Prediction
+
+
+test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+TestSession = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
+Base.metadata.create_all(bind=test_engine)
+
+
+def override_get_db():
+    """Предоставляет изолированную тестовую базу данных."""
+
+    with TestSession() as database:
+        yield database
+
+
+app.dependency_overrides[get_db] = override_get_db
+client = TestClient(app)
+
+
+def test_get_predictions_returns_ranked_result() -> None:
+    """Проверяет получение прогноза с данными клиента и признаков."""
+
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+
+    with TestSession() as database:
+        customer = Customer(external_id="client-001")
+        snapshot = FeatureSnapshot(
+            calculation_date=date(2026, 11, 21),
+            recency_days=74,
+            frequency_180d=2,
+            monetary_180d=Decimal("12500.00"),
+        )
+        prediction = Prediction(
+            probability=Decimal("0.8600000"),
+            risk_level="high",
+        )
+        snapshot.predictions.append(prediction)
+        customer.snapshots.append(snapshot)
+        database.add(customer)
+        database.commit()
+
+    response = client.get("/predictions", params={"risk_level": "high"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["customer_external_id"] == "client-001"
+    assert float(body[0]["probability"]) == 0.86
+    assert body[0]["risk_level"] == "high"
