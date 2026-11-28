@@ -1,0 +1,20 @@
+{
+  "calculation_date": "2026-11-01",
+  "events": [
+    {
+      "customer_external_id": "client-001",
+      "purchase_date": "2026-07-15",
+      "amount": 1500.00
+    },
+    {
+      "customer_external_id": "client-001",
+      "purchase_date": "2026-08-01",
+      "amount": 2100.00
+    },
+    {
+      "customer_external_id": "client-002",
+      "purchase_date": "2026-10-28",
+      "amount": 12500.00
+    }
+  ]
+}

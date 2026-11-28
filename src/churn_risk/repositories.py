@@ -1,7 +1,9 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from churn_risk.features import CustomerFeatures
 from churn_risk.models import Customer, FeatureSnapshot, Prediction
+from churn_risk.prediction import assess_churn_risk
 from churn_risk.schemas import PredictionRead
 
 
@@ -23,14 +25,25 @@ def list_predictions(
         statement = statement.where(Prediction.risk_level == risk_level)
 
     rows = database.execute(statement).all()
-    return [
-        PredictionRead(
-            prediction_id=prediction.prediction_id,
+    results: list[PredictionRead] = []
+    for prediction, snapshot, customer in rows:
+        features = CustomerFeatures(
             customer_external_id=customer.external_id,
             calculation_date=snapshot.calculation_date,
-            probability=prediction.probability,
-            risk_level=prediction.risk_level,
-            calculated_at=prediction.calculated_at,
+            recency_days=snapshot.recency_days,
+            frequency_180d=snapshot.frequency_180d,
+            monetary_180d=snapshot.monetary_180d,
         )
-        for prediction, snapshot, customer in rows
-    ]
+        assessment = assess_churn_risk(features)
+        results.append(
+            PredictionRead(
+                prediction_id=prediction.prediction_id,
+                customer_external_id=customer.external_id,
+                calculation_date=snapshot.calculation_date,
+                probability=prediction.probability,
+                risk_level=prediction.risk_level,
+                calculated_at=prediction.calculated_at,
+                factors=list(assessment.factors),
+            )
+        )
+    return results

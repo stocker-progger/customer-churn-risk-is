@@ -2,7 +2,22 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class PurchaseEventCreate(BaseModel):
+    """Входные данные об одной обезличенной покупке."""
+
+    customer_external_id: str = Field(min_length=1, max_length=128)
+    purchase_date: date
+    amount: Decimal = Field(gt=0)
+
+
+class CalculationRequest(BaseModel):
+    """Пакет покупок и дата, на которую выполняется расчёт риска."""
+
+    calculation_date: date
+    events: list[PurchaseEventCreate] = Field(min_length=1)
 
 
 class PredictionRead(BaseModel):
@@ -14,3 +29,4 @@ class PredictionRead(BaseModel):
     probability: Decimal
     risk_level: str
     calculated_at: datetime
+    factors: list[str] = Field(default_factory=list)

@@ -2,13 +2,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from churn_risk import models 
+from churn_risk import models
 from churn_risk.database import Base, engine, get_db
 from churn_risk.repositories import list_predictions
-from churn_risk.schemas import PredictionRead
+from churn_risk.schemas import CalculationRequest, PredictionRead
+from churn_risk.services import calculate_and_save_predictions
 
 
 @asynccontextmanager
@@ -47,3 +48,21 @@ def get_predictions(
     """Возвращает ранжированный список прогнозов риска оттока."""
 
     return list_predictions(database, risk_level=risk_level, limit=limit)
+
+
+@app.post(
+    "/predictions/calculate",
+    response_model=list[PredictionRead],
+    status_code=201,
+    tags=["прогнозирование"],
+)
+def calculate_predictions(
+    request: CalculationRequest,
+    database: Session = Depends(get_db),
+) -> list[PredictionRead]:
+    """Рассчитывает и сохраняет риск по переданным обезличенным покупкам."""
+
+    try:
+        return calculate_and_save_predictions(database, request)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error

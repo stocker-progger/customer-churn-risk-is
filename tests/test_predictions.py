@@ -62,3 +62,38 @@ def test_get_predictions_returns_ranked_result() -> None:
     assert body[0]["customer_external_id"] == "client-001"
     assert float(body[0]["probability"]) == 0.86
     assert body[0]["risk_level"] == "high"
+
+
+def test_calculate_predictions_saves_result() -> None:
+    """Проверяет полный сценарий расчёта и сохранения прогноза через API."""
+
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    payload = {
+        "calculation_date": "2026-11-01",
+        "events": [
+            {
+                "customer_external_id": "client-002",
+                "purchase_date": "2026-07-15",
+                "amount": "1500.00",
+            },
+            {
+                "customer_external_id": "client-002",
+                "purchase_date": "2026-08-01",
+                "amount": "2100.00",
+            },
+        ],
+    }
+
+    response = client.post("/predictions/calculate", json=payload)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["customer_external_id"] == "client-002"
+    assert body[0]["risk_level"] == "high"
+    assert body[0]["factors"]
+
+    saved = client.get("/predictions")
+    assert saved.status_code == 200
+    assert len(saved.json()) == 1
