@@ -1,0 +1,58 @@
+{
+  "environment": {
+    "date": "2026-12-03",
+    "server": "uvicorn, 1 worker, access log disabled",
+    "database": "SQLite, local prototype database",
+    "client": "httpx.Client with persistent connections"
+  },
+  "results": [
+    {
+      "url": "http://127.0.0.1:8016/health",
+      "requests": 500,
+      "concurrency": 25,
+      "successful": 500,
+      "errors": 0,
+      "duration_seconds": 1.203,
+      "throughput_requests_per_second": 415.7,
+      "latency_ms": {
+        "minimum": 16.86,
+        "average": 37.4,
+        "p50": 30.63,
+        "p95": 74.53,
+        "maximum": 110.88
+      }
+    },
+    {
+      "url": "http://127.0.0.1:8016/predictions?limit=1000",
+      "requests": 300,
+      "concurrency": 20,
+      "successful": 300,
+      "errors": 0,
+      "duration_seconds": 1.322,
+      "throughput_requests_per_second": 226.89,
+      "latency_ms": {
+        "minimum": 25.51,
+        "average": 47.61,
+        "p50": 44.25,
+        "p95": 75.35,
+        "maximum": 114.61
+      }
+    },
+    {
+      "url": "http://127.0.0.1:8016/predictions?limit=10000",
+      "requests": 5,
+      "concurrency": 1,
+      "successful": 5,
+      "errors": 0,
+      "duration_seconds": 10.818,
+      "throughput_requests_per_second": 0.46,
+      "latency_ms": {
+        "minimum": 1310.53,
+        "average": 2054.13,
+        "p50": 1850.02,
+        "p95": 2883.77,
+        "maximum": 2883.77
+      }
+    }
+  ]
+}

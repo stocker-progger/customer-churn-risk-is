@@ -47,3 +47,41 @@ def list_predictions(
             )
         )
     return results
+
+
+def get_customer_prediction(
+    database: Session,
+    customer_external_id: str,
+) -> PredictionRead | None:
+    """Возвращает последний сохранённый прогноз для выбранного клиента."""
+
+    statement = (
+        select(Prediction, FeatureSnapshot, Customer)
+        .join(FeatureSnapshot, Prediction.snapshot_id == FeatureSnapshot.snapshot_id)
+        .join(Customer, FeatureSnapshot.customer_id == Customer.customer_id)
+        .where(Customer.external_id == customer_external_id)
+        .order_by(FeatureSnapshot.calculation_date.desc(), Prediction.calculated_at.desc())
+        .limit(1)
+    )
+    row = database.execute(statement).first()
+    if row is None:
+        return None
+
+    prediction, snapshot, customer = row
+    features = CustomerFeatures(
+        customer_external_id=customer.external_id,
+        calculation_date=snapshot.calculation_date,
+        recency_days=snapshot.recency_days,
+        frequency_180d=snapshot.frequency_180d,
+        monetary_180d=snapshot.monetary_180d,
+    )
+    assessment = assess_churn_risk(features)
+    return PredictionRead(
+        prediction_id=prediction.prediction_id,
+        customer_external_id=customer.external_id,
+        calculation_date=snapshot.calculation_date,
+        probability=prediction.probability,
+        risk_level=prediction.risk_level,
+        calculated_at=prediction.calculated_at,
+        factors=list(assessment.factors),
+    )

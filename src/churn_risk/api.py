@@ -1,13 +1,16 @@
+import csv
+import io
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from churn_risk import models
 from churn_risk.database import Base, engine, get_db
-from churn_risk.repositories import list_predictions
+from churn_risk.repositories import get_customer_prediction, list_predictions
 from churn_risk.schemas import CalculationRequest, PredictionRead
 from churn_risk.services import calculate_and_save_predictions
 
@@ -33,6 +36,45 @@ def health_check() -> dict[str, str]:
 
 
 @app.get(
+    "/predictions/export",
+    tags=["прогнозирование"],
+    response_class=StreamingResponse,
+)
+def export_predictions(
+    risk_level: Literal["low", "medium", "high"] | None = Query(default=None),
+    limit: int = Query(default=1000, ge=1, le=10000),
+    database: Session = Depends(get_db),
+) -> StreamingResponse:
+    """Выгружает ранжированный список прогнозов в формате CSV."""
+
+    predictions = list_predictions(database, risk_level=risk_level, limit=limit)
+    stream = io.StringIO()
+    writer = csv.writer(stream)
+    writer.writerow(
+        [
+            "customer_external_id",
+            "calculation_date",
+            "probability",
+            "risk_level",
+            "calculated_at",
+        ]
+    )
+    for prediction in predictions:
+        writer.writerow(
+            [
+                prediction.customer_external_id,
+                prediction.calculation_date.isoformat(),
+                prediction.probability,
+                prediction.risk_level,
+                prediction.calculated_at.isoformat(),
+            ]
+        )
+    stream.seek(0)
+    headers = {"Content-Disposition": 'attachment; filename="predictions.csv"'}
+    return StreamingResponse(iter([stream.getvalue()]), media_type="text/csv", headers=headers)
+
+
+@app.get(
     "/predictions",
     response_model=list[PredictionRead],
     tags=["прогнозирование"],
@@ -42,12 +84,29 @@ def get_predictions(
         default=None,
         description="Необязательный фильтр по уровню риска",
     ),
-    limit: int = Query(default=100, ge=1, le=1000),
+    limit: int = Query(default=100, ge=1, le=10000),
     database: Session = Depends(get_db),
 ) -> list[PredictionRead]:
     """Возвращает ранжированный список прогнозов риска оттока."""
 
     return list_predictions(database, risk_level=risk_level, limit=limit)
+
+
+@app.get(
+    "/customers/{customer_external_id}",
+    response_model=PredictionRead,
+    tags=["клиенты"],
+)
+def get_customer_card(
+    customer_external_id: str,
+    database: Session = Depends(get_db),
+) -> PredictionRead:
+    """Возвращает карточку клиента с последним сохранённым прогнозом."""
+
+    prediction = get_customer_prediction(database, customer_external_id)
+    if prediction is None:
+        raise HTTPException(status_code=404, detail="Клиент или прогноз не найден")
+    return prediction
 
 
 @app.post(

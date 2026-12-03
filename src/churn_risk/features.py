@@ -10,6 +10,7 @@ class PurchaseEvent:
     customer_external_id: str
     purchase_date: date
     amount: Decimal
+    category: str = "Не указана"
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,90 @@
+{
+  "source_file": "amazon-purchases.csv",
+  "purchase_rows": 837278,
+  "customers": 4933,
+  "date_min": "2020-01-01",
+  "date_max": "2021-12-31",
+  "snapshot_rows": 13956,
+  "train_rows": 4543,
+  "validation_rows": 4665,
+  "test_rows": 4748,
+  "validation_snapshot_date": "2021-03-31",
+  "validation_churn_rate": 0.0446,
+  "test_churn_rate": 0.0461,
+  "best_model": "random_forest",
+  "decision_threshold": 0.43,
+  "validation_models": {
+    "logistic_regression": {
+      "roc_auc": 0.9102,
+      "pr_auc": 0.2721,
+      "precision": 0.1888,
+      "recall": 0.8077,
+      "f1": 0.306,
+      "threshold": 0.5,
+      "confusion_matrix": [
+        [
+          3735,
+          722
+        ],
+        [
+          40,
+          168
+        ]
+      ]
+    },
+    "random_forest": {
+      "roc_auc": 0.9007,
+      "pr_auc": 0.3324,
+      "precision": 0.3378,
+      "recall": 0.3606,
+      "f1": 0.3488,
+      "threshold": 0.5,
+      "confusion_matrix": [
+        [
+          4310,
+          147
+        ],
+        [
+          133,
+          75
+        ]
+      ]
+    },
+    "hist_gradient_boosting": {
+      "roc_auc": 0.8882,
+      "pr_auc": 0.2951,
+      "precision": 0.4118,
+      "recall": 0.101,
+      "f1": 0.1622,
+      "threshold": 0.5,
+      "confusion_matrix": [
+        [
+          4427,
+          30
+        ],
+        [
+          187,
+          21
+        ]
+      ]
+    }
+  },
+  "test_metrics": {
+    "roc_auc": 0.9057,
+    "pr_auc": 0.2986,
+    "precision": 0.3438,
+    "recall": 0.4018,
+    "f1": 0.3705,
+    "threshold": 0.43,
+    "confusion_matrix": [
+      [
+        4361,
+        168
+      ],
+      [
+        131,
+        88
+      ]
+    ]
+  }
+}

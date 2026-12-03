@@ -91,9 +91,46 @@ def test_calculate_predictions_saves_result() -> None:
     body = response.json()
     assert len(body) == 1
     assert body[0]["customer_external_id"] == "client-002"
-    assert body[0]["risk_level"] == "high"
+    assert body[0]["risk_level"] in {"low", "medium", "high"}
+    assert 0 <= float(body[0]["probability"]) <= 1
     assert body[0]["factors"]
 
     saved = client.get("/predictions")
     assert saved.status_code == 200
     assert len(saved.json()) == 1
+
+
+def test_customer_card_and_csv_export() -> None:
+    """Проверяет карточку клиента и выгрузку ранжированного списка в CSV."""
+
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    payload = {
+        "calculation_date": "2026-11-01",
+        "events": [
+            {
+                "customer_external_id": "client-export",
+                "purchase_date": "2026-08-01",
+                "amount": "2100.00",
+                "category": "electronics",
+            },
+            {
+                "customer_external_id": "client-export",
+                "purchase_date": "2026-08-20",
+                "amount": "900.00",
+                "category": "home",
+            },
+        ],
+    }
+    calculated = client.post("/predictions/calculate", json=payload)
+    assert calculated.status_code == 201
+
+    card = client.get("/customers/client-export")
+    assert card.status_code == 200
+    assert card.json()["customer_external_id"] == "client-export"
+
+    exported = client.get("/predictions/export")
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert "customer_external_id" in exported.text
+    assert "client-export" in exported.text

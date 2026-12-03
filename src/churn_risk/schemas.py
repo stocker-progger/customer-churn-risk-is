@@ -11,6 +11,7 @@ class PurchaseEventCreate(BaseModel):
     customer_external_id: str = Field(min_length=1, max_length=128)
     purchase_date: date
     amount: Decimal = Field(gt=0)
+    category: str = Field(default="Не указана", min_length=1, max_length=255)
 
 
 class CalculationRequest(BaseModel):

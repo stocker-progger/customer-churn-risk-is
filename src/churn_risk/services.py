@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from churn_risk.features import PurchaseEvent, calculate_customer_features
 from churn_risk.models import Customer, FeatureSnapshot, Prediction
-from churn_risk.prediction import assess_churn_risk
+from churn_risk.ml_prediction import assess_with_trained_model
 from churn_risk.schemas import CalculationRequest, PredictionRead
 
 
@@ -22,6 +22,7 @@ def calculate_and_save_predictions(
                 customer_external_id=event.customer_external_id,
                 purchase_date=event.purchase_date,
                 amount=event.amount,
+                category=event.category,
             )
         )
 
@@ -29,7 +30,7 @@ def calculate_and_save_predictions(
     try:
         for external_id, events in grouped_events.items():
             features = calculate_customer_features(events, request.calculation_date)
-            assessment = assess_churn_risk(features)
+            assessment = assess_with_trained_model(features, events)
 
             customer = database.scalar(
                 select(Customer).where(Customer.external_id == external_id)
