@@ -134,3 +134,22 @@ def test_customer_card_and_csv_export() -> None:
     assert exported.headers["content-type"].startswith("text/csv")
     assert "customer_external_id" in exported.text
     assert "client-export" in exported.text
+
+
+def test_list_and_export_use_identical_filters() -> None:
+    """Дата и идентификатор одинаково ограничивают список и выгрузку."""
+
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    payload = {
+        "calculation_date": "2026-11-01",
+        "events": [{"customer_external_id": "filter-client", "purchase_date": "2026-08-01", "amount": "2100.00"}],
+    }
+    assert client.post("/predictions/calculate", json=payload).status_code == 201
+    filters = {"customer_external_id": "filter-client", "calculation_date": "2026-11-01"}
+    assert len(client.get("/predictions", params=filters).json()) == 1
+    assert "filter-client" in client.get("/predictions/export", params=filters).text
+    filters["calculation_date"] = "2026-11-02"
+    assert client.get("/predictions", params=filters).json() == []
+    assert "filter-client" not in client.get("/predictions/export", params=filters).text
+    assert client.get("/predictions", params={"calculation_date": "bad-date"}).status_code == 422

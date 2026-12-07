@@ -2,6 +2,7 @@ import csv
 import io
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -24,7 +25,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Информационная система прогнозирования риска оттока клиентов",
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -43,11 +44,16 @@ def health_check() -> dict[str, str]:
 def export_predictions(
     risk_level: Literal["low", "medium", "high"] | None = Query(default=None),
     limit: int = Query(default=1000, ge=1, le=10000),
+    calculation_date: date | None = Query(default=None),
+    customer_external_id: str | None = Query(default=None, min_length=1, max_length=128),
     database: Session = Depends(get_db),
 ) -> StreamingResponse:
     """Выгружает ранжированный список прогнозов в формате CSV."""
 
-    predictions = list_predictions(database, risk_level=risk_level, limit=limit)
+    predictions = list_predictions(
+        database, risk_level=risk_level, limit=limit,
+        calculation_date=calculation_date, customer_external_id=customer_external_id,
+    )
     stream = io.StringIO()
     writer = csv.writer(stream)
     writer.writerow(
@@ -85,11 +91,16 @@ def get_predictions(
         description="Необязательный фильтр по уровню риска",
     ),
     limit: int = Query(default=100, ge=1, le=10000),
+    calculation_date: date | None = Query(default=None),
+    customer_external_id: str | None = Query(default=None, min_length=1, max_length=128),
     database: Session = Depends(get_db),
 ) -> list[PredictionRead]:
     """Возвращает ранжированный список прогнозов риска оттока."""
 
-    return list_predictions(database, risk_level=risk_level, limit=limit)
+    return list_predictions(
+        database, risk_level=risk_level, limit=limit,
+        calculation_date=calculation_date, customer_external_id=customer_external_id,
+    )
 
 
 @app.get(
