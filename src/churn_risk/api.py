@@ -25,7 +25,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Информационная система прогнозирования риска оттока клиентов",
-    version="2.0.0",
+    version="3.0.0",
+    description="Диагностика версии приложения и конфигурации риска.",
     lifespan=lifespan,
 )
 
@@ -34,6 +35,13 @@ app = FastAPI(
 def health_check() -> dict[str, str]:
     """Проверка доступности приложения."""
     return {"status": "ok"}
+
+
+@app.get("/version", tags=["служебные методы"])
+def get_version() -> dict[str, str]:
+    """Возвращает версию установленного приложения без секретов окружения."""
+
+    return {"version": app.version}
 
 
 @app.get(
