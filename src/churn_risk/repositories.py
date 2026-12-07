@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,8 @@ def list_predictions(
     database: Session,
     risk_level: str | None = None,
     limit: int = 100,
+    calculation_date: date | None = None,
+    customer_external_id: str | None = None,
 ) -> list[PredictionRead]:
     """Возвращает прогнозы, отсортированные по убыванию вероятности."""
 
@@ -23,6 +27,10 @@ def list_predictions(
     )
     if risk_level is not None:
         statement = statement.where(Prediction.risk_level == risk_level)
+    if calculation_date is not None:
+        statement = statement.where(FeatureSnapshot.calculation_date == calculation_date)
+    if customer_external_id is not None:
+        statement = statement.where(Customer.external_id == customer_external_id)
 
     rows = database.execute(statement).all()
     results: list[PredictionRead] = []
