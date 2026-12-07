@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 from churn_risk import models
 from churn_risk.database import Base, engine, get_db
@@ -26,7 +27,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="Информационная система прогнозирования риска оттока клиентов",
     version="3.0.0",
-    description="Диагностика версии приложения и конфигурации риска.",
+    description="Прогнозирование риска оттока, фильтрация и экспорт результатов; диагностика версии API и готовности базы данных.",
     lifespan=lifespan,
 )
 
@@ -42,6 +43,17 @@ def get_version() -> dict[str, str]:
     """Возвращает версию установленного приложения без секретов окружения."""
 
     return {"version": app.version}
+
+
+@app.get("/ready", tags=["служебные методы"])
+def readiness_check(database: Session = Depends(get_db)) -> dict[str, str]:
+    """Проверяет доступность БД и возвращает безопасную диагностику."""
+
+    try:
+        database.execute(text("SELECT 1"))
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="База данных недоступна") from error
+    return {"status": "ready"}
 
 
 @app.get(
