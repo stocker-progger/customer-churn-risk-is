@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 from churn_risk.features import CustomerFeatures
+from churn_risk.risk_config import classify_risk
 
 
 @dataclass(frozen=True)
@@ -34,12 +35,7 @@ def assess_churn_risk(features: CustomerFeatures) -> RiskAssessment:
         + Decimal("0.15") * monetary_component
     ).quantize(Decimal("0.0000001"), rounding=ROUND_HALF_UP)
 
-    if probability >= Decimal("0.70"):
-        risk_level = "high"
-    elif probability >= Decimal("0.40"):
-        risk_level = "medium"
-    else:
-        risk_level = "low"
+    risk_level = classify_risk(probability, Decimal("0.70"), Decimal("0.40"))
 
     factors: list[str] = []
     if features.recency_days >= 60:

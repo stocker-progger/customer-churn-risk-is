@@ -14,6 +14,7 @@ import pandas as pd
 from churn_risk.features import CustomerFeatures, PurchaseEvent
 from churn_risk.open_ecommerce_dataset import FEATURE_COLUMNS
 from churn_risk.prediction import RiskAssessment, assess_churn_risk
+from churn_risk.risk_config import classify_risk
 
 
 def _default_model_path() -> Path:
@@ -100,12 +101,7 @@ def assess_with_trained_model(
         Decimal("0.0000001"), rounding=ROUND_HALF_UP
     )
 
-    if probability >= decision_threshold:
-        level = "high"
-    elif probability >= decision_threshold * Decimal("0.60"):
-        level = "medium"
-    else:
-        level = "low"
+    level = classify_risk(probability, decision_threshold, decision_threshold * Decimal("0.60"))
 
     factors: list[str] = []
     if features.recency_days >= 60:
