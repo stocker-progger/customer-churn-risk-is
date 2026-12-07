@@ -24,7 +24,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Информационная система прогнозирования риска оттока клиентов",
-    version="0.1.0",
+    version="1.0.0",
     lifespan=lifespan,
 )
 
