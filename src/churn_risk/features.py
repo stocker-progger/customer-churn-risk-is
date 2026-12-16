@@ -53,7 +53,7 @@ def calculate_customer_features(
         customer_external_id=history[0].customer_external_id,
         calculation_date=calculation_date,
         recency_days=(calculation_date - history[-1].purchase_date).days,
-        frequency_180d=len(events_180d),
+        frequency_180d=len({event.purchase_date for event in events_180d}),
         monetary_180d=sum(
             (event.amount for event in events_180d),
             start=Decimal("0.00"),

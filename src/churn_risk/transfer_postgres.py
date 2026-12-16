@@ -11,12 +11,12 @@ from churn_risk.repositories import daily_summary
 
 def main():
     """Проверяет сводки в транзакции до подтверждения переноса."""
-    if not Path("june_amazon.db").is_file():
-        raise FileNotFoundError("Подготовьте june_amazon.db")
+    if not Path("june_v4.db").is_file():
+        raise FileNotFoundError("Подготовьте june_v4.db")
     target = create_engine(os.environ["DATABASE_URL"])
     if target.dialect.name != "postgresql":
         raise ValueError("Укажите строку подключения PostgreSQL")
-    source = create_engine("sqlite:///./june_amazon.db")
+    source = create_engine("sqlite:///./june_v4.db")
     with source.connect() as src, target.begin() as dst:
         Base.metadata.create_all(dst)
         for table in Base.metadata.sorted_tables:

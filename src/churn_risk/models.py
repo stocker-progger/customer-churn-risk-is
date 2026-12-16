@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Uuid
+from sqlalchemy import JSON, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from churn_risk.database import Base
@@ -67,3 +67,37 @@ class Prediction(Base):
     )
 
     snapshot: Mapped[FeatureSnapshot] = relationship(back_populates="predictions")
+
+
+class ModelVersion(Base):
+    """Фиксирует алгоритм и контрольную сумму файла модели."""
+
+    __tablename__ = "model_versions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    algorithm: Mapped[str] = mapped_column(String(80))
+
+
+class CalculationRun(Base):
+    """Сохраняет параметры успешно завершённого расчёта."""
+
+    __tablename__ = "calculation_runs"
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    digest: Mapped[str] = mapped_column(ForeignKey("model_versions.digest"))
+    calculation_date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    high: Mapped[Decimal] = mapped_column(Numeric(10, 9))
+    medium: Mapped[Decimal] = mapped_column(Numeric(10, 9))
+    source: Mapped[str] = mapped_column(String(12))
+
+
+class PredictionExplanation(Base):
+    """Связывает прогноз с запуском и исходным списком сигналов."""
+
+    __tablename__ = "prediction_explanations"
+    prediction_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("predictions.prediction_id", ondelete="CASCADE"), primary_key=True
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calculation_runs.run_id"), index=True)
+    factors: Mapped[list[str]] = mapped_column(JSON)

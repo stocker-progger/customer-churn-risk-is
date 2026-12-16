@@ -1,11 +1,12 @@
 from collections import defaultdict
 
 from sqlalchemy import select
+from churn_risk.models import CalculationRun, ModelVersion, PredictionExplanation
 from sqlalchemy.orm import Session
 
 from churn_risk.features import PurchaseEvent, calculate_customer_features
 from churn_risk.models import Customer, FeatureSnapshot, Prediction
-from churn_risk.ml_prediction import assess_with_trained_model
+from churn_risk.ml_prediction import assess_with_trained_model, model_context
 from churn_risk.schemas import CalculationRequest, PredictionRead
 
 
@@ -28,9 +29,18 @@ def calculate_and_save_predictions(
 
     results: list[PredictionRead] = []
     try:
+        context = model_context()
+        artifact, digest, (high, medium) = context
+        if not database.get(ModelVersion, digest):
+            database.add(ModelVersion(digest=digest, algorithm=artifact["model_name"]))
+            database.flush()
+        run = CalculationRun(digest=digest, calculation_date=request.calculation_date,
+                             high=high, medium=medium, source="api")
+        database.add(run)
+        database.flush()
         for external_id, events in grouped_events.items():
             features = calculate_customer_features(events, request.calculation_date)
-            assessment = assess_with_trained_model(features, events)
+            assessment = assess_with_trained_model(features, events, context=context)
 
             customer = database.scalar(
                 select(Customer).where(Customer.external_id == external_id)
@@ -54,9 +64,13 @@ def calculate_and_save_predictions(
             database.add(customer)
             database.flush()
 
+            database.add(PredictionExplanation(
+                prediction_id=prediction.prediction_id, run_id=run.run_id,
+                factors=list(assessment.factors)
+            ))
             results.append(
                 PredictionRead(
-                    prediction_id=prediction.prediction_id,
+                    prediction_id=prediction.prediction_id, run_id=run.run_id, model_digest=digest,
                     customer_external_id=external_id,
                     calculation_date=features.calculation_date,
                     probability=assessment.probability,

@@ -27,7 +27,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Информационная система прогнозирования риска оттока клиентов",
-    version="3.0.0",
+    version="4.0.0",
     description="Прогнозирование риска оттока, фильтрация и экспорт результатов; диагностика версии API и готовности базы данных.",
     lifespan=lifespan,
 )
@@ -176,6 +176,8 @@ def calculate_predictions(
 
     try:
         return calculate_and_save_predictions(database, request)
+    except FileNotFoundError as error:
+        raise HTTPException(503, detail=str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 

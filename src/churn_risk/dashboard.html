@@ -355,10 +355,14 @@ h1{font-size:24px}
       <div class="bar">Дней без покупок <b>${item.recency_days}</b></div>
       <div class="bar">Дней с покупками за 180 дней <b>${item.frequency_180d}</b></div>
       <div class="bar">Сумма покупок за 180 дней <b>${Number(item.monetary_180d).toLocaleString("ru",{minimumFractionDigits:2})}</b></div>`;
-    const signals=[];
-    if(item.recency_days>=60) signals.push("Перерыв в покупках от 60 дней");
-    if(item.frequency_180d!=null && item.frequency_180d<=2) signals.push("Не более двух дней с покупками за полгода");
-    if(signals.length) el("behavior").innerHTML+="<h3>Сигналы риска</h3>"+signals.map(t=>"<p>• "+t+"</p>").join("");
+    const label=document.createElement("h3");
+    label.textContent="Сохранённые сигналы риска";
+    el("behavior").append(label);
+    for(const signal of item.factors.length?item.factors:["Сигналы не сохранены"]){
+      const line=document.createElement("p");
+      line.textContent="• "+signal;
+      el("behavior").append(line);
+    }
     el("history").replaceChildren();
     el("card").showModal();
     const params=new URLSearchParams({customer_external_id:item.customer_external_id,latest_per_day:"true",limit:"10000"});

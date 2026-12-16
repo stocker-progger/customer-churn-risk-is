@@ -7,7 +7,7 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "sqlite:///./churn_risk.db",
+    "sqlite:///./june_v4.db",
 )
 
 connect_args = (

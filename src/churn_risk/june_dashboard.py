@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-import joblib
+from churn_risk.ml_prediction import explain, model_context
+from churn_risk.models import CalculationRun, ModelVersion, PredictionExplanation
 from sklearn.metrics import confusion_matrix
 import pandas as pd
 from sqlalchemy import create_engine
@@ -43,20 +44,27 @@ def features_on(data, day):
 
 def main():
     """Записывает прогнозы с заменой исходных идентификаторов на условные."""
-    target = Path("june_amazon.db")
+    target = Path("june_v4.db")
     if target.exists():
         raise FileExistsError("Для повторного расчёта выберите свободное имя базы.")
     data = load_purchase_history("data/raw/amazon-purchases.csv")
-    artifact = joblib.load("models/june.joblib")
+    artifact, digest, (high, medium) = model_context()
     report = json.loads(Path("docs/june_metrics.json").read_text(encoding="utf-8"))
     end = pd.Timestamp(artifact["test_snapshot_date"])
     start = end.replace(day=1)
-    threshold = artifact["decision_threshold"]
-    engine = create_engine("sqlite:///june_amazon.db")
+    threshold = float(high)
+    engine = create_engine("sqlite:///june_v4.db")
     Base.metadata.create_all(engine)
     customers = {}
     with engine.begin() as conn:
+        conn.execute(ModelVersion.__table__.insert(), dict(digest=digest, algorithm=artifact["model_name"]))
         for day in pd.date_range(start, end):
+            run_id = uuid4()
+            conn.execute(CalculationRun.__table__.insert(), dict(
+                run_id=run_id, calculation_date=day.date(), digest=digest,
+                high=high, medium=medium, source="batch"
+            ))
+            explanations = []
             frame = features_on(data, day)
             scores = artifact["model"].predict_proba(frame)[:, 1]
             new, snapshots, predictions = [], [], []
@@ -70,12 +78,19 @@ def main():
                                       calculation_date=day.date(), recency_days=row.recency_days,
                                       frequency_180d=int(row.frequency_180d),
                                       monetary_180d=row.monetary_180d))
-                level = "high" if score >= threshold else "medium" if score >= threshold*0.6 else "low"
-                predictions.append(dict(snapshot_id=sid, probability=float(score), risk_level=level))
+                pid = uuid4()
+                score = round(float(score), 7)
+                level = "high" if score >= threshold else "medium" if score >= float(medium) else "low"
+                explanations.append(dict(
+                    prediction_id=pid, run_id=run_id,
+                    factors=explain(row.recency_days, row.frequency_180d, row.pause_ratio)
+                ))
+                predictions.append(dict(prediction_id=pid, snapshot_id=sid, probability=float(score), risk_level=level))
             if new:
                 conn.execute(Customer.__table__.insert(), new)
             conn.execute(FeatureSnapshot.__table__.insert(), snapshots)
             conn.execute(Prediction.__table__.insert(), predictions)
+            conn.execute(PredictionExplanation.__table__.insert(), explanations)
             print(day.date(), len(frame), int((scores >= threshold).sum()), flush=True)
         # Сопоставление с будущими покупками выполняется только после прогнозирования.
         future = data.purchase_date.between(end, end + pd.Timedelta(days=180), inclusive="right")

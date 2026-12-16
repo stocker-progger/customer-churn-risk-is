@@ -3,9 +3,8 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from churn_risk.features import CustomerFeatures
+from churn_risk.models import PredictionExplanation, CalculationRun
 from churn_risk.models import Customer, FeatureSnapshot, Prediction
-from churn_risk.prediction import assess_churn_risk
 from churn_risk.schemas import PredictionRead
 
 
@@ -51,9 +50,11 @@ def list_predictions(
     """Возвращает прогнозы, отсортированные по убыванию вероятности."""
 
     statement = (
-        select(Prediction, FeatureSnapshot, Customer)
+        select(Prediction, FeatureSnapshot, Customer, PredictionExplanation, CalculationRun)
         .join(FeatureSnapshot, Prediction.snapshot_id == FeatureSnapshot.snapshot_id)
         .join(Customer, FeatureSnapshot.customer_id == Customer.customer_id)
+        .outerjoin(PredictionExplanation, PredictionExplanation.prediction_id == Prediction.prediction_id)
+        .outerjoin(CalculationRun, CalculationRun.run_id == PredictionExplanation.run_id)
         .order_by(Prediction.probability.desc())
         .where(Prediction.probability.between(min_score, max_score),
                FeatureSnapshot.recency_days >= min_days)
@@ -68,32 +69,7 @@ def list_predictions(
     if customer_external_id is not None:
         statement = statement.where(Customer.external_id == customer_external_id)
 
-    rows = database.execute(statement).all()
-    results: list[PredictionRead] = []
-    for prediction, snapshot, customer in rows:
-        features = CustomerFeatures(
-            customer_external_id=customer.external_id,
-            calculation_date=snapshot.calculation_date,
-            recency_days=snapshot.recency_days,
-            frequency_180d=snapshot.frequency_180d,
-            monetary_180d=snapshot.monetary_180d,
-        )
-        assessment = assess_churn_risk(features)
-        results.append(
-            PredictionRead(
-                prediction_id=prediction.prediction_id,
-                customer_external_id=customer.external_id,
-                calculation_date=snapshot.calculation_date,
-                probability=prediction.probability,
-                risk_level=prediction.risk_level,
-                calculated_at=prediction.calculated_at,
-                factors=list(assessment.factors),
-                recency_days=snapshot.recency_days,
-                frequency_180d=snapshot.frequency_180d,
-                monetary_180d=snapshot.monetary_180d,
-            )
-        )
-    return results
+    return [_read(*row) for row in database.execute(statement)]
 
 
 def get_customer_prediction(
@@ -103,26 +79,21 @@ def get_customer_prediction(
     """Возвращает последний сохранённый прогноз для выбранного клиента."""
 
     statement = (
-        select(Prediction, FeatureSnapshot, Customer)
+        select(Prediction, FeatureSnapshot, Customer, PredictionExplanation, CalculationRun)
         .join(FeatureSnapshot, Prediction.snapshot_id == FeatureSnapshot.snapshot_id)
         .join(Customer, FeatureSnapshot.customer_id == Customer.customer_id)
+        .outerjoin(PredictionExplanation, PredictionExplanation.prediction_id == Prediction.prediction_id)
+        .outerjoin(CalculationRun, CalculationRun.run_id == PredictionExplanation.run_id)
         .where(Customer.external_id == customer_external_id)
         .order_by(FeatureSnapshot.calculation_date.desc(), Prediction.calculated_at.desc())
         .limit(1)
     )
     row = database.execute(statement).first()
-    if row is None:
-        return None
+    return _read(*row) if row else None
 
-    prediction, snapshot, customer = row
-    features = CustomerFeatures(
-        customer_external_id=customer.external_id,
-        calculation_date=snapshot.calculation_date,
-        recency_days=snapshot.recency_days,
-        frequency_180d=snapshot.frequency_180d,
-        monetary_180d=snapshot.monetary_180d,
-    )
-    assessment = assess_churn_risk(features)
+
+def _read(prediction, snapshot, customer, explanation, run):
+    """У старых записей без сохранённых сигналов список остаётся пустым."""
     return PredictionRead(
         prediction_id=prediction.prediction_id,
         customer_external_id=customer.external_id,
@@ -130,7 +101,9 @@ def get_customer_prediction(
         probability=prediction.probability,
         risk_level=prediction.risk_level,
         calculated_at=prediction.calculated_at,
-        factors=list(assessment.factors),
+        factors=explanation.factors if explanation else [],
+        run_id=run.run_id if run else None,
+        model_digest=run.digest if run else None,
         recency_days=snapshot.recency_days,
         frequency_180d=snapshot.frequency_180d,
         monetary_180d=snapshot.monetary_180d,

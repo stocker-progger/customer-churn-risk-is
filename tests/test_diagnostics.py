@@ -11,8 +11,8 @@ from churn_risk.database import get_db
 def test_version_and_openapi_agree():
     """Версия API совпадает с версией в документации."""
     client = TestClient(app)
-    assert client.get("/version").json() == {"version": "3.0.0"}
-    assert client.get("/openapi.json").json()["info"]["version"] == "3.0.0"
+    assert client.get("/version").json() == {"version": "4.0.0"}
+    assert client.get("/openapi.json").json()["info"]["version"] == "4.0.0"
 
 
 def test_readiness_and_database_failure():

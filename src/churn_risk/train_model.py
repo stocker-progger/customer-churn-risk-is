@@ -183,8 +183,8 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="Обучение модели оттока на историях покупок")
     parser.add_argument("--data", type=Path, default=Path("data/raw/amazon-purchases.csv"))
-    parser.add_argument("--model", type=Path, default=Path("models/churn_model.joblib"))
-    parser.add_argument("--metrics", type=Path, default=Path("docs/model_metrics.json"))
+    parser.add_argument("--model", type=Path, default=Path("models/june.joblib"))
+    parser.add_argument("--metrics", type=Path, default=Path("docs/june_metrics.json"))
     arguments = parser.parse_args()
     print(json.dumps(train(arguments.data, arguments.model, arguments.metrics), ensure_ascii=False, indent=2))
 

@@ -4,17 +4,22 @@
     {
       "customer_external_id": "client-001",
       "purchase_date": "2026-07-15",
-      "amount": 1500.00
+      "amount": 1500.0
     },
     {
       "customer_external_id": "client-001",
       "purchase_date": "2026-08-01",
-      "amount": 2100.00
+      "amount": 2100.0
+    },
+    {
+      "customer_external_id": "client-002",
+      "purchase_date": "2026-08-12",
+      "amount": 130
     },
     {
       "customer_external_id": "client-002",
       "purchase_date": "2026-10-28",
-      "amount": 12500.00
+      "amount": 12500.0
     }
   ]
 }

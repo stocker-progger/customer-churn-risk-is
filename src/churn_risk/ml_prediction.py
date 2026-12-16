@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
+import hashlib
+from io import BytesIO
 from decimal import Decimal, ROUND_HALF_UP
-from functools import lru_cache
 from pathlib import Path
 
 import joblib
@@ -13,21 +14,40 @@ import pandas as pd
 
 from churn_risk.features import CustomerFeatures, PurchaseEvent
 from churn_risk.open_ecommerce_dataset import FEATURE_COLUMNS
-from churn_risk.prediction import RiskAssessment, assess_churn_risk
-from churn_risk.risk_config import classify_risk
+from churn_risk.prediction import RiskAssessment
+from churn_risk.risk_config import risk_thresholds
 
 
 def _default_model_path() -> Path:
     """Возвращает путь к модели из окружения или каталога проекта."""
 
-    return Path(os.getenv("MODEL_PATH", "models/churn_model.joblib"))
+    return Path(os.getenv("MODEL_PATH", "models/june.joblib"))
 
 
-@lru_cache(maxsize=4)
-def _load_artifact(path: str) -> dict[str, object]:
-    """Загружает артефакт модели один раз для повторных запросов API."""
+def model_context(model_path=None):
+    """Проверяет и загружает один снимок файла на весь запрос."""
+    path = Path(model_path) if model_path else _default_model_path()
+    if not path.is_file():
+        raise FileNotFoundError("Не найден файл модели. Проверьте MODEL_PATH.")
+    raw = path.read_bytes()
+    artifact = joblib.load(BytesIO(raw))
+    if list(artifact["feature_columns"]) != list(FEATURE_COLUMNS):
+        raise ValueError("Состав признаков модели не совпадает с текущей версией")
+    threshold = Decimal(str(artifact["decision_threshold"]))
+    limits = risk_thresholds(threshold, threshold * Decimal("0.60"))
+    return artifact, hashlib.sha256(raw).hexdigest(), limits
 
-    return joblib.load(path)
+
+def explain(days, frequency, ratio):
+    """Возвращает наблюдаемые сигналы для обоих способов расчёта."""
+    factors = []
+    if days >= 60:
+        factors.append("длительный период без покупок")
+    if frequency <= 2:
+        factors.append("низкая частота покупок за 180 дней")
+    if ratio > 1.5:
+        factors.append("текущая пауза превышает обычный покупательский ритм")
+    return factors or ["выраженных сигналов по правилам нет"]
 
 
 def _feature_row(events: list[PurchaseEvent], calculation_date: pd.Timestamp) -> pd.DataFrame:
@@ -85,37 +105,16 @@ def assess_with_trained_model(
     features: CustomerFeatures,
     events: list[PurchaseEvent],
     model_path: str | Path | None = None,
+    *,
+    context=None,
 ) -> RiskAssessment:
-    """Применяет ML-модель; при её отсутствии использует базовую формулу."""
-
-    path = Path(model_path) if model_path is not None else _default_model_path()
-    if not path.is_file():
-        return assess_churn_risk(features)
-
-    artifact = _load_artifact(str(path.resolve()))
-    model = artifact["model"]
+    """Применяет выбранную модель к покупкам за два и более разных дня."""
+    if len({event.purchase_date for event in events}) < 2:
+        raise ValueError("Для прогноза нужны покупки минимум в два разных дня")
+    artifact, _, (high, medium) = context or model_context(model_path)
     row = _feature_row(events, pd.Timestamp(features.calculation_date))
-    probability_value = float(model.predict_proba(row)[:, 1][0])
-    decision_threshold = Decimal(str(artifact.get("decision_threshold", 0.5)))
-    probability = Decimal(str(probability_value)).quantize(
-        Decimal("0.0000001"), rounding=ROUND_HALF_UP
-    )
-
-    level = classify_risk(probability, decision_threshold, decision_threshold * Decimal("0.60"))
-
-    factors: list[str] = []
-    if features.recency_days >= 60:
-        factors.append("длительный период без покупок")
-    if features.frequency_180d <= 2:
-        factors.append("низкая частота покупок за 180 дней")
-    if len(events) >= 2:
-        ordered_dates = sorted({event.purchase_date for event in events})
-        intervals = [
-            (right - left).days for left, right in zip(ordered_dates, ordered_dates[1:])
-        ]
-        if intervals and features.recency_days > 1.5 * (sum(intervals) / len(intervals)):
-            factors.append("текущая пауза превышает обычный покупательский ритм")
-    if not factors:
-        factors.append("совокупность поведенческих признаков модели")
-
-    return RiskAssessment(probability=probability, risk_level=level, factors=tuple(factors))
+    value = float(artifact["model"].predict_proba(row)[0, 1])
+    probability = Decimal(str(value)).quantize(Decimal("0.0000001"), rounding=ROUND_HALF_UP)
+    level = "high" if probability >= high else "medium" if probability >= medium else "low"
+    factors = explain(features.recency_days, features.frequency_180d, row.pause_ratio.iloc[0])
+    return RiskAssessment(probability, level, tuple(factors))
