@@ -178,3 +178,35 @@ def calculate_predictions(
         return calculate_and_save_predictions(database, request)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.get("/dashboard/transitions", tags=["прогнозирование"])
+def transitions(
+    calculation_date: date, previous: date | None = None, database: Session = Depends(get_db)
+):
+    """Считает переходы только для последней оценки клиента за день."""
+    from sqlalchemy import select
+    from churn_risk.repositories import latest_daily_ids
+
+    if previous is not None and previous >= calculation_date:
+        raise HTTPException(422, "Предыдущая дата должна быть меньше текущей")
+    snapshot, prediction = models.FeatureSnapshot, models.Prediction
+    statement = (
+        select(snapshot.customer_id, snapshot.calculation_date, prediction.risk_level,
+               prediction.probability)
+        .join(prediction, prediction.snapshot_id == snapshot.snapshot_id)
+        .where(snapshot.calculation_date.in_([calculation_date, previous]),
+               prediction.prediction_id.in_(latest_daily_ids()))
+    )
+    before, current = {}, {}
+    bins = [0] * 10
+    for customer, day, level, score in database.execute(statement):
+        if day == calculation_date:
+            current[customer] = level
+            bins[min(9, int(score * 10))] += 1
+        else:
+            before[customer] = level
+    matrix = {key: dict(high=0, medium=0, low=0) for key in ("high", "medium", "low", "new")}
+    for customer, level in current.items():
+        matrix[before.get(customer, "new")][level] += 1
+    return {"matrix": matrix, "bins": bins, "missing": len(before.keys() - current.keys())}

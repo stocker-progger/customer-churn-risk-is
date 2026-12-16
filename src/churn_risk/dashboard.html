@@ -100,7 +100,7 @@ li{margin:6px 0}
 .metrics,.graphs{gap:10px}
 }
 @media(max-width:780px){
-nav a,td:nth-child(4),th:nth-child(4),.track{display:none}
+nav a,#results td:nth-child(4),#results th:nth-child(4),.track{display:none}
 nav{gap:0}nav strong{font-size:16px;margin:0}
 nav button{font-size:12px;padding:8px}
 .metrics{grid-template-columns:1fr 1fr}
@@ -127,7 +127,9 @@ h1{font-size:24px}
 </nav></header>
 <main>
 <section class="bar title"><h1>Риск оттока клиентов</h1>
-<label class="flex" id="picker" hidden>Дата среза<select id="snapshot"></select></label></section>
+<div class="flex" style="flex-wrap:wrap"><button id="analyze" onclick="analytics()">Аналитика</button>
+<button onclick="el('quality').showModal()">Качество модели</button>
+<label class="flex" id="picker" hidden>Дата среза<select id="snapshot"></select></label></div></section>
 <p id="error" role="alert"></p>
 <section class="panel" id="empty" hidden><h2>Первый расчёт риска</h2>
 <p>Загрузите историю покупок в формате JSON. Для сравнения по датам выберите файл с несколькими срезами.</p>
@@ -173,9 +175,25 @@ h1{font-size:24px}
 <div class="bar"><small>Карточка клиента</small><button aria-label="Закрыть" onclick="el('card').close()">✕</button></div>
 <h2 id="client"></h2><div id="details"></div>
 <div id="behavior"></div><h3>Динамика оценки</h3><div id="personal"></div>
-<h3>История оценок</h3><table><thead><tr><th>Дата</th><th>Оценка</th><th>Уровень</th></tr></thead><tbody id="history"></tbody></table>
+<details id="visits" hidden><summary style="cursor:pointer;margin:16px 0;font-weight:600">Дни покупок в истории срезов</summary><div id="datesList"></div></details><h3>История оценок</h3><table><thead><tr><th>Дата</th><th>Оценка</th><th>Уровень</th></tr></thead><tbody id="history"></tbody></table>
 </dialog>
-</main>
+<dialog id="analytics" style="width:min(920px,96vw)">
+<div class="bar"><h2>Переходы между группами риска</h2><button onclick="el('analytics').close()">Закрыть</button></div>
+<p id="period"></p><div id="matrix" class="scroll"></div>
+<h3>Распределение оценок по диапазонам</h3><div id="bins"></div>
+</dialog>
+<dialog id="quality" style="width:min(680px,96vw)">
+<div class="bar"><h2>Качество модели</h2><button onclick="el('quality').close()">Закрыть</button></div>
+<p>Контрольный эксперимент · 29 июня 2021 г. · 4 748 клиентов</p>
+<h3>Логистическая регрессия · порог 0,83</h3>
+<table><tbody>
+<tr><td>ROC-AUC</td><td>0,9097</td></tr>
+<tr><td>Средняя точность (AP)</td><td>0,2721</td></tr>
+<tr><td>Точность отбора</td><td>89 из 288 · 30,9 %</td></tr>
+<tr><td>Полнота</td><td>89 из 219 · 40,6 %</td></tr>
+<tr><td>F1</td><td>0,3511</td></tr>
+</tbody></table>
+<p>Оценивается отсутствие покупок за следующие 180 дней. Показатели относятся к тестовой выборке и не пересчитываются при смене даты.</p></dialog></main>
 <script>
   const el = id => document.getElementById(id);
   const levels = {high:"Высокий", medium:"Средний", low:"Низкий"};
@@ -332,7 +350,7 @@ h1{font-size:24px}
     el("client").textContent=item.customer_external_id;
     el("details").innerHTML='<small>'+fmt(item.calculation_date)+'</small><div class="bar"><strong>'+percent(+item.probability)+'</strong></div>';
     el("details").lastChild.append(badge(item));
-    el("personal").replaceChildren();
+    el("visits").hidden=true; el("visits").open=false; el("personal").replaceChildren();
     el("behavior").innerHTML=item.recency_days==null?"":`
       <div class="bar">Дней без покупок <b>${item.recency_days}</b></div>
       <div class="bar">Дней с покупками за 180 дней <b>${item.frequency_180d}</b></div>
@@ -347,6 +365,9 @@ h1{font-size:24px}
     request("/predictions?"+params).then(history=>{
       if(el("client").textContent!==item.customer_external_id) return;
       const series=history.filter(v=>v.calculation_date<=activeDate).sort((a,b)=>a.calculation_date.localeCompare(b.calculation_date));
+      const visits=[...new Set(series.filter(v=>v.recency_days!=null).map(v=>new Date(Date.parse(v.calculation_date)-v.recency_days*86400000).toISOString().slice(0,10)))];
+      el("visits").hidden=!visits.length;
+      el("datesList").textContent=visits.reverse().map(fmt).join(" · ")+". Показаны последние покупки, наблюдаемые в сохранённых срезах.";
       const first=Date.parse(series[0].calculation_date);
       const points=series.map(v=>[6+348*(Date.parse(v.calculation_date)-first)/Math.max(1,Date.parse(activeDate)-first),90-84*v.probability]);
       el("personal").innerHTML=`<svg viewBox="0 0 360 96"><path d="M6 6H354M6 48H354M6 90H354" stroke="#d4deed" stroke-dasharray="4 4"/><polyline fill="none" stroke="#315eea" stroke-width="3" points="${points.join(" ")}"/><circle cx="${points.at(-1)[0]}" cy="${points.at(-1)[1]}" r="4" fill="#315eea"/></svg>
@@ -473,5 +494,23 @@ h1{font-size:24px}
     refreshList().catch(reportError);
   };
   loadOverview().catch(error => { el("error").textContent = error.message; });
+  async function analytics(){
+    if(!activeDate){el("error").textContent="Сначала загрузите историю покупок.";return}
+    const day=activeDate, prev=daily[selected()-1]?.date;
+    el("analytics").showModal();
+    el("matrix").textContent="Расчёт…";
+    el("bins").replaceChildren();
+    el("period").textContent=prev?fmt(prev)+" → "+fmt(day):fmt(day);
+    try{
+      const data=await request("/dashboard/transitions?calculation_date="+day+(prev?"&previous="+prev:""));
+      const keys=["high","medium","low"];
+      let table="<table><thead><tr><th>Было / стало</th>"+keys.map(k=>"<th>"+levels[k]+"</th>").join("")+"</tr></thead><tbody>";
+      for(const from of [...keys,"new"]){
+        table+="<tr><td>"+(levels[from]||"Без предыдущей оценки")+"</td>"+keys.map(to=>'<td style="background:'+(from===to?"#f3f6fb":to==="high"?"#fff0f2":"white")+'">'+data.matrix[from][to]+"</td>").join("")+"</tr>";
+      }
+      el("matrix").innerHTML=prev?table+"</tbody></table><p>Нет в новом срезе — "+data.missing+"</p>":"Для сравнения нужен предыдущий срез.";
+      el("bins").innerHTML=data.bins.map((n,i)=>'<div style="display:grid;grid-template-columns:110px 1fr 65px;align-items:center;gap:14px;margin:6px 0"><span>'+i*10+"–"+(i+1)*10+' %</span><div class="track" style="width:100%;height:13px"><i style="background:#315eea;width:'+100*n/Math.max(1,...data.bins)+'%"></i></div><b>'+n+'</b></div>').join("")+"<small>Верхняя граница включена только в последний интервал.</small>";
+    }catch(error){el("matrix").textContent=error.message}
+  }
 </script>
 </html>
