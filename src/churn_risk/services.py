@@ -63,6 +63,9 @@ def calculate_and_save_predictions(
                     risk_level=assessment.risk_level,
                     calculated_at=prediction.calculated_at,
                     factors=list(assessment.factors),
+                    recency_days=snapshot.recency_days,
+                    frequency_180d=snapshot.frequency_180d,
+                    monetary_180d=snapshot.monetary_180d,
                 )
             )
 

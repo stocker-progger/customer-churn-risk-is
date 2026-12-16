@@ -31,3 +31,6 @@ class PredictionRead(BaseModel):
     risk_level: str
     calculated_at: datetime
     factors: list[str] = Field(default_factory=list)
+    recency_days: int | None = None
+    frequency_180d: int | None = None
+    monetary_180d: Decimal | None = None

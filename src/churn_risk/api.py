@@ -3,16 +3,17 @@ import io
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from churn_risk import models
 from churn_risk.database import Base, engine, get_db
-from churn_risk.repositories import get_customer_prediction, list_predictions
+from churn_risk.repositories import daily_summary, get_customer_prediction, list_predictions
 from churn_risk.schemas import CalculationRequest, PredictionRead
 from churn_risk.services import calculate_and_save_predictions
 
@@ -30,6 +31,11 @@ app = FastAPI(
     description="Прогнозирование риска оттока, фильтрация и экспорт результатов; диагностика версии API и готовности базы данных.",
     lifespan=lifespan,
 )
+
+
+@app.get("/", include_in_schema=False)
+def dashboard() -> FileResponse:
+    return FileResponse(Path(__file__).with_name("dashboard.html"), media_type="text/html")
 
 
 @app.get("/health", tags=["служебные методы"])
@@ -66,6 +72,10 @@ def export_predictions(
     limit: int = Query(default=1000, ge=1, le=10000),
     calculation_date: date | None = Query(default=None),
     customer_external_id: str | None = Query(default=None, min_length=1, max_length=128),
+    latest_per_day: bool = False,
+    min_score: float = Query(0, ge=0, le=1),
+    max_score: float = Query(1, ge=0, le=1),
+    min_days: int = Query(0, ge=0),
     database: Session = Depends(get_db),
 ) -> StreamingResponse:
     """Выгружает ранжированный список прогнозов в формате CSV."""
@@ -73,6 +83,7 @@ def export_predictions(
     predictions = list_predictions(
         database, risk_level=risk_level, limit=limit,
         calculation_date=calculation_date, customer_external_id=customer_external_id,
+        latest_per_day=latest_per_day, min_score=min_score, max_score=max_score, min_days=min_days,
     )
     stream = io.StringIO()
     writer = csv.writer(stream)
@@ -113,6 +124,10 @@ def get_predictions(
     limit: int = Query(default=100, ge=1, le=10000),
     calculation_date: date | None = Query(default=None),
     customer_external_id: str | None = Query(default=None, min_length=1, max_length=128),
+    latest_per_day: bool = False,
+    min_score: float = Query(0, ge=0, le=1),
+    max_score: float = Query(1, ge=0, le=1),
+    min_days: int = Query(0, ge=0),
     database: Session = Depends(get_db),
 ) -> list[PredictionRead]:
     """Возвращает ранжированный список прогнозов риска оттока."""
@@ -120,7 +135,14 @@ def get_predictions(
     return list_predictions(
         database, risk_level=risk_level, limit=limit,
         calculation_date=calculation_date, customer_external_id=customer_external_id,
+        latest_per_day=latest_per_day, min_score=min_score, max_score=max_score, min_days=min_days,
     )
+
+
+@app.get("/dashboard/daily")
+def get_daily_summary(database: Session = Depends(get_db)) -> list[dict]:
+    """Возвращает число клиентов по уровням риска на каждую дату среза."""
+    return daily_summary(database)
 
 
 @app.get(

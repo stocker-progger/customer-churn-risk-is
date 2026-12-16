@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пульс клиентов · Риск оттока</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#17243e;--muted:#60718b;--line:#e2e8f1;--blue:#315eea;--high:#ee5268;--medium:#eda123;--low:#13a98c}
+body{margin:0;background:#f5f7fc;color:var(--ink);font:14px/1.45 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,nav{width:min(1240px,93%);margin:auto}
+header{background:white;border-bottom:1px solid var(--line)}
+nav,.flex,.bar,button,a,.pill{display:flex;align-items:center;gap:10px}
+nav{height:68px;gap:32px}
+.bar{justify-content:space-between;flex-wrap:wrap}
+nav strong{font-size:19px;letter-spacing:-.6px;margin-right:20px}
+nav a{height:100%;border-radius:0;padding:0;color:var(--muted);border:0;border-bottom:3px solid transparent}
+nav a.active{color:var(--blue);border-color:currentColor}
+nav button{margin-left:auto}
+svg{display:block}
+.icon{width:18px;height:18px;flex:none}
+.logo{background:var(--blue);color:white;padding:7px;border-radius:11px}
+.logo svg{width:23px;height:23px}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:-1px}
+h2{font-size:18px;letter-spacing:-.35px}
+h3{font-size:15px;margin:22px 0 10px}
+p,small,th,.muted{color:var(--muted);font-weight:400}
+small,th{font-size:13px}
+button,input,select,a{font:inherit;color:inherit;background:white;border:1px solid #d8e0ed;padding:9px 14px;border-radius:9px;text-decoration:none;max-width:100%}
+button,a,select{cursor:pointer;font-weight:600}
+button:hover,a:hover,select:hover{background:#f1f5ff;color:var(--blue)}
+.primary{background:var(--blue);color:white;border-color:transparent;box-shadow:0 2px 4px #2548bc20}
+.primary:hover{background:#204bcc;color:white}
+button:disabled{opacity:.55;cursor:default}
+.title{margin:26px 0 20px}
+.title label{color:var(--muted)}
+.title select{color:var(--ink)}
+.panel,dialog{border:1px solid var(--line);border-radius:16px;background:white;padding:21px 23px;box-shadow:0 3px 8px #15285504}
+.metrics,.graphs{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:18px}
+.metrics button{display:block;text-align:left;width:100%;color:var(--ink);padding:17px 20px}
+.metrics button:hover,.metrics [aria-pressed=true]{border-color:var(--tone)}
+.metrics .flex{color:var(--muted);font-weight:500;gap:9px}
+.tile{color:var(--tone);background:color-mix(in srgb,var(--tone) 11%,white);border-radius:10px;padding:8px}
+.metrics strong{font-size:32px;letter-spacing:-1px}
+.metrics .bar{margin:4px 0}
+.metrics small{font-size:12px}
+.graphs{grid-template-columns:1.75fr 1fr}
+.graphs>div{min-width:0}
+.switch{background:#f1f4fa;padding:3px;border-radius:8px;gap:0}
+.switch button{background:transparent;border:none;font-size:12px;padding:6px 12px;color:var(--muted);border-radius:6px}
+.switch [aria-pressed=true]{color:var(--blue);background:white;box-shadow:0 1px 5px #17243e14}
+#chart{position:relative;margin-top:8px;height:204px}
+#chart svg{width:100%;height:100%;cursor:crosshair;outline-offset:3px}
+#tip{position:absolute;background:var(--ink);color:white;pointer-events:none;padding:7px 10px;border-radius:7px;font-size:12px;top:0}
+.ring{position:relative;width:154px;height:154px;margin:16px auto}
+.center{position:absolute;inset:0;display:grid;align-content:center;justify-items:center}
+.center b{font-size:28px}
+#legend button{width:100%;border:0;padding:6px 3px;font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--tone)}
+#legend b{margin-left:auto}
+#legend small{width:62px;text-align:right}
+#split{display:flex;align-items:center;gap:18px;margin-top:18px;min-height:180px}
+#legend{flex:1}
+#results{margin-bottom:40px;padding:0;overflow:hidden}
+#results>.bar{padding:18px 22px}
+.toolbar{flex-wrap:wrap}
+.toolbar input{width:185px}
+.toolbar>*{font-size:13px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:13px 22px;border-top:1px solid var(--line)}
+th{background:#f8fafd;white-space:nowrap}
+td button{border:0;padding:0;color:var(--blue);background:transparent}
+#rows tr{cursor:pointer}
+#rows tr:hover,#history .chosen{background:#f5f8ff}
+.pill{display:inline-flex;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--tone) 10%,white);color:color-mix(in srgb,var(--tone) 69%,black);border-radius:20px;padding:4px 10px;gap:6px}
+.track{width:78px;background:#edf1f8;height:6px;border-radius:6px;overflow:hidden}
+.track i{display:block;background:var(--tone);height:100%;border-radius:6px}
+.score b{width:62px;white-space:nowrap}
+dialog{width:min(450px,96vw);padding:26px;color:inherit}
+dialog::backdrop{background:#12203e59;backdrop-filter:blur(3px)}
+#card{margin:0 0 0 auto;height:100dvh;max-height:100dvh;border-radius:16px 0 0 16px}
+#card td,#card th{padding:10px 6px}
+#card h2{overflow-wrap:anywhere}
+#details{margin:20px 0;background:#f5f7fc;border-radius:12px;padding:16px}
+#details strong{font-size:30px}
+#factors{padding-left:20px}
+li{margin:6px 0}
+#upload,label{display:grid;gap:8px}
+#upload{gap:16px;margin-top:20px}
+#upload button{justify-content:center}
+#empty{text-align:center;padding:65px 16px}
+#empty button{margin:22px auto 0}
+@media(max-width:1100px){
+.graphs{grid-template-columns:1.6fr 1fr}
+#split{display:block;margin:0}
+.ring{width:118px;height:118px;margin:12px auto}
+.metrics button{padding:12px}
+.metrics,.graphs{gap:10px}
+}
+@media(max-width:780px){
+nav a,td:nth-child(4),th:nth-child(4),.track{display:none}
+nav{gap:0}nav strong{font-size:16px;margin:0}
+nav button{font-size:12px;padding:8px}
+.metrics{grid-template-columns:1fr 1fr}
+.graphs{grid-template-columns:1fr}
+.panel{padding:15px}
+#split{display:flex}
+.bar{gap:8px}
+.metrics .flex{font-size:12px}
+.metrics strong{font-size:25px}
+.metrics svg:not(.icon){width:58px}
+th,td,#results>.bar{padding:10px 8px;font-size:12px}
+.toolbar input{width:100%}
+.pill{padding:4px 6px}
+h1{font-size:24px}
+}
+#behavior .bar{padding:10px 0;border-bottom:1px solid var(--line)}
+#card{width:min(490px,96vw)}
+#personal{background:#f6f9ff;border-radius:12px;padding:12px}
+</style>
+<header><nav>
+<strong class="flex"><span class="logo" data-icon="pulse"></span>Пульс клиентов</strong>
+<a href="#overview" class="active">Обзор</a><a href="#results">Клиенты</a>
+<button class="primary" onclick="el('importer').showModal()"><span data-icon="upload"></span>Загрузить данные</button>
+</nav></header>
+<main>
+<section class="bar title"><h1>Риск оттока клиентов</h1>
+<label class="flex" id="picker" hidden>Дата среза<select id="snapshot"></select></label></section>
+<p id="error" role="alert"></p>
+<section class="panel" id="empty" hidden><h2>Первый расчёт риска</h2>
+<p>Загрузите историю покупок в формате JSON. Для сравнения по датам выберите файл с несколькими срезами.</p>
+<button class="primary" onclick="el('importer').showModal()">Выбрать файл и дату</button></section>
+<section id="overview" hidden>
+<div class="metrics" id="metrics"></div>
+<div class="graphs">
+<div class="panel"><div class="bar"><h2>Динамика высокого риска</h2>
+<div class="switch flex"><button id="share" aria-pressed="true">Доля</button><button id="count" aria-pressed="false">Клиенты</button></div></div>
+<p id="comparison"></p>
+<div id="chart"></div>
+<small id="hint"></small>
+</div>
+<div class="panel"><h2>Распределение по риску</h2>
+<p id="asof"></p><div id="split"><div class="ring" id="ring"></div><div id="legend"></div></div></div>
+</div>
+</section>
+<section id="results" class="panel" hidden>
+<div class="bar"><div><h2>Клиенты</h2><small id="summary" role="status"></small></div>
+<div class="toolbar flex">
+<input id="search" type="search" maxlength="128" placeholder="Точный ID клиента" aria-label="Точный ID клиента">
+<select id="risk" aria-label="Уровень риска"><option value="">Все уровни</option><option value="high">Высокий</option><option value="medium">Средний</option><option value="low">Низкий</option></select>
+<details><summary style="cursor:pointer">Ещё фильтры</summary>
+<label>Риск от, %<input id="lower" type="number" min="0" max="100" step="any"></label>
+<label>До, %<input id="upper" type="number" min="0" max="100" step="any"></label>
+<label>Дней без покупок от<input id="pause" type="number" min="0"></label>
+<button onclick="resetExtra();refreshList().catch(reportError)">Сбросить</button></details>
+<a id="download"><span data-icon="download"></span>Скачать CSV</a>
+</div></div>
+<div class="scroll"><table><thead><tr><th>ID клиента</th><th>Оценка риска ↓</th><th>Уровень</th><th>Последняя покупка</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="bar" id="pages" hidden><button id="back">Назад</button><span id="range"></span><button id="next">Далее</button></div>
+</section>
+<dialog id="importer"><div class="bar"><h2>История покупок</h2><button aria-label="Закрыть" onclick="el('importer').close()">✕</button></div>
+<form id="upload">
+<label>Файл с покупками (JSON)<input id="file" type="file" accept=".json,application/json" required></label>
+<label>Дата одного среза<input id="date" type="date" required></label>
+<p id="status" role="status">Выберите файл с историей покупок.</p>
+<progress id="progress" hidden style="width:100%;accent-color:var(--blue)" aria-label="Готовые срезы"></progress>
+<button id="calculate" class="primary">Рассчитать риск</button>
+<button id="series" type="button" hidden>Рассчитать серию срезов</button>
+</form></dialog>
+<dialog id="card">
+<div class="bar"><small>Карточка клиента</small><button aria-label="Закрыть" onclick="el('card').close()">✕</button></div>
+<h2 id="client"></h2><div id="details"></div>
+<div id="behavior"></div><h3>Динамика оценки</h3><div id="personal"></div>
+<h3>История оценок</h3><table><thead><tr><th>Дата</th><th>Оценка</th><th>Уровень</th></tr></thead><tbody id="history"></tbody></table>
+</dialog>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const levels = {high:"Высокий", medium:"Средний", low:"Низкий"};
+  const percent = n => n.toLocaleString("ru",{style:"percent",maximumFractionDigits:1});
+  const fmt = date => new Date(date+"T00:00:00").toLocaleDateString("ru");
+  const short = date => fmt(date).slice(0,5);
+  const paths = {
+    pulse:"M1 12h5l4-9 4 18 4-9h5",
+    upload:"M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5",
+    download:"M12 3v13m-5-5 5 5 5-5M3 15v5h18v-5",
+    total:"M15 21v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 4 0 7m0 4q5 1 5 6",
+    high:"M10 4 2 18q-1 3 2 3h16q3 0 2-3L14 4q-2-3-4 0M12 9v4m0 4v.1",
+    medium:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2",
+    low:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7"
+  };
+  const icon = key => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
+  document.querySelectorAll("[data-icon]").forEach(node=>node.innerHTML=icon(node.dataset.icon));
+  let activeDate, daily=[], listRequest=0, share=false, page=0, items=[];
+  const selected = () => daily.findIndex(d=>d.date===activeDate);
+  const signed = n => (n>0?"+":"")+n.toLocaleString("ru",{maximumFractionDigits:3});
+  const time = d => Date.parse(d.date);
+  function xAt(i,w) {
+    if(daily.length===1) return w/2;
+    return w*(time(daily[i])-time(daily[0]))/(time(daily.at(-1))-time(daily[0]));
+  }
+
+  function resetExtra(){for(const id of ["lower","upper","pause"]) el(id).value=""}
+  function filterRisk(key) {
+    resetExtra();
+    el("risk").value=key;
+    el("search").value="";
+    refreshList().catch(reportError);
+    el("results").scrollIntoView({block:"nearest"});
+  }
+
+  function renderMetrics() {
+    const idx=selected(), d=daily[idx], prev=daily[idx-1];
+    const keys=Object.keys(levels);
+    el("metrics").replaceChildren();
+    el("legend").replaceChildren();
+    let offset=0, arcs="";
+    for(const key of ["total",...keys]) {
+      const total=key==="total";
+      const tone="var(--"+(total?"blue":key)+")";
+      const btn=document.createElement("button");
+      btn.style.setProperty("--tone",tone);
+      btn.className="panel";
+      const max=Math.max(1,...daily.map(day=>day[key]));
+      const points=daily.map((day,i)=>xAt(i,82)+","+(29-25*day[key]/max)).join(" ");
+      btn.innerHTML=`<span class="flex"><span class="tile">${icon(key)}</span>${total?"Всего клиентов":levels[key]+" риск"}</span>
+        <span class="bar"><strong>${d[key].toLocaleString("ru")}</strong>
+        <svg width="86" height="32" viewBox="-2 0 86 32" aria-hidden="true"><polyline points="${points}" fill="none" stroke="${tone}" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="${xAt(idx,82)}" cy="${29-25*d[key]/max}" r="3" fill="${tone}"/></svg></span>
+        <small>${prev?(d[key]===prev[key]?"Без изменений с ":signed(d[key]-prev[key])+" к ")+fmt(prev.date):"Первый срез"}</small>`;
+      btn.onclick=()=>filterRisk(total?"":key);
+      el("metrics").append(btn);
+      if(total) continue;
+      const pct=100*d[key]/d.total;
+      if(pct) arcs+=`<circle cx="60" cy="60" r="51" fill="none" stroke="${tone}" stroke-width="13" pathLength="100" stroke-dasharray="${pct} 100" stroke-dashoffset="${-offset}"/>`;
+      offset+=pct;
+      const line=document.createElement("button");
+      line.style.setProperty("--tone",tone);
+      line.innerHTML=`<span class="dot"></span>${levels[key]}<b>${d[key]}</b><small>${percent(pct/100)}</small>`;
+      line.onclick=btn.onclick;
+      el("legend").append(line);
+    }
+    el("ring").innerHTML=`<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${arcs}</g></svg><div class="center"><b>${d.total}</b><small>Всего</small></div>`;
+    el("asof").textContent="На "+fmt(activeDate);
+    drawChart();
+  }
+
+  function drawChart() {
+    const box=el("chart"), w=box.clientWidth;
+    if(!w||!daily.length) return;
+    const idx=selected(), d=daily[idx], prev=daily[idx-1];
+    const values=daily.map(v=>share?100*v.high/v.total:v.high);
+    const min=share?0:Math.max(0,Math.min(...values)-2);
+    const step=Math.max(1,Math.ceil((Math.max(...values)-min)/4));
+    const max=4*step;
+    const x=i=>48+xAt(i,w-76), y=v=>172-144*(v-min)/max;
+    const display=i=>share?percent(values[i]/100):values[i].toLocaleString("ru");
+    el("comparison").textContent=display(idx)+(prev?"  ·  "+signed(values[idx]-values[idx-1])+(share?" п. п.":"")+" к "+fmt(prev.date):"  ·  первый срез");
+    el("hint").textContent=daily.length===1?"Для динамики нужен ещё один срез.":"Выберите точку, чтобы открыть срез за эту дату.";
+    el("share").setAttribute("aria-pressed",share);
+    el("count").setAttribute("aria-pressed",!share);
+    const points=values.map((v,i)=>x(i)+","+y(v)).join(" ");
+    let svg='<defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#396aff" stop-opacity=".24"/><stop offset="1" stop-color="#396aff" stop-opacity=".02"/></linearGradient></defs>';
+    for(let i=0;i<=4;i++) {
+      const v=min+i*step;
+      svg+=`<path d="M48 ${y(v)}H${w-28}" stroke="#e1e8f4" stroke-dasharray="4 4"/><text x="38" y="${y(v)+4}" text-anchor="end">${v}${share?"%":""}</text>`;
+    }
+    svg+=`<polygon points="${x(0)},172 ${points} ${x(values.length-1)},172" fill="url(#wash)"/>
+      <polyline points="${points}" fill="none" stroke="#315eea" stroke-width="3" stroke-linejoin="round"/>`;
+    let last=-100;
+    values.forEach((v,i)=>{
+      if(x(i)-last>55){
+        svg+=`<text x="${x(i)}" y="197" text-anchor="middle">${short(daily[i].date)}</text>`;
+        last=x(i);
+      }
+      if(values.length<40||idx===i) svg+=`<circle cx="${x(i)}" cy="${y(v)}" r="${i===idx?6:4}" stroke="#315eea" stroke-width="2.5" fill="${i===idx?"#315eea":"white"}"/>`;
+    });
+    box.innerHTML=`<svg font-size="12" fill="#60718b" role="img" aria-label="Высокий риск по датам">${svg}<circle id="focusPoint" r="5" fill="#315eea" visibility="hidden"/></svg><span id="tip" hidden></span>`;
+    function nearest(event){
+      const px=event.clientX-box.getBoundingClientRect().left;
+      return values.reduce((best,_,i)=>Math.abs(x(i)-px)<Math.abs(x(best)-px)?i:best,0);
+    }
+    box.onpointermove=e=>{
+      const i=nearest(e),tip=el("tip"),point=el("focusPoint");
+      point.setAttribute("cx",x(i)); point.setAttribute("cy",y(values[i])); point.setAttribute("visibility","visible");
+      tip.textContent=fmt(daily[i].date)+" · "+daily[i].high+" из "+daily[i].total+" · "+percent(daily[i].high/daily[i].total);
+      tip.hidden=false;
+      tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x(i)-tip.offsetWidth/2))+"px";
+    };
+    box.onpointerleave=()=>{el("tip").hidden=true;el("focusPoint").setAttribute("visibility","hidden")};
+    box.onclick=e=>{el("snapshot").value=daily[nearest(e)].date;el("snapshot").onchange()};
+  }
+  new ResizeObserver(drawChart).observe(el("chart"));
+  el("share").onclick=()=>{share=true;drawChart()};
+  el("count").onclick=()=>{share=false;drawChart()};
+
+  async function loadOverview(preferredDate) {
+    daily=await request("/dashboard/daily");
+    el("empty").hidden=!!daily.length;
+    if(!daily.length) return;
+    el("snapshot").replaceChildren();
+    for(const d of [...daily].reverse()) el("snapshot").add(new Option(fmt(d.date),d.date));
+    activeDate=daily.some(d=>d.date===preferredDate)?preferredDate:daily.at(-1).date;
+    el("snapshot").value=activeDate;
+    el("overview").hidden=el("picker").hidden=false;
+    renderMetrics();
+    await refreshList();
+  }
+  async function request(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json();
+    if (!response.ok) {
+      const message = Array.isArray(data.detail)
+        ? data.detail.map(error => error.loc.slice(1).join(".") + ": " + error.msg).join("; ")
+        : data.detail;
+      throw new Error(message || "Сервер вернул ошибку " + response.status);
+    }
+    return data;
+  }
+
+  function badge(entry) {
+    const tag=document.createElement("span");
+    tag.className="pill";
+    tag.style.setProperty("--tone","var(--"+entry.risk_level+")");
+    tag.innerHTML='<span class="dot"></span>'+levels[entry.risk_level];
+    return tag;
+  }
+
+  function showCard(item) {
+    el("client").textContent=item.customer_external_id;
+    el("details").innerHTML='<small>'+fmt(item.calculation_date)+'</small><div class="bar"><strong>'+percent(+item.probability)+'</strong></div>';
+    el("details").lastChild.append(badge(item));
+    el("personal").replaceChildren();
+    el("behavior").innerHTML=item.recency_days==null?"":`
+      <div class="bar">Дней без покупок <b>${item.recency_days}</b></div>
+      <div class="bar">Дней с покупками за 180 дней <b>${item.frequency_180d}</b></div>
+      <div class="bar">Сумма покупок за 180 дней <b>${Number(item.monetary_180d).toLocaleString("ru",{minimumFractionDigits:2})}</b></div>`;
+    const signals=[];
+    if(item.recency_days>=60) signals.push("Перерыв в покупках от 60 дней");
+    if(item.frequency_180d!=null && item.frequency_180d<=2) signals.push("Не более двух дней с покупками за полгода");
+    if(signals.length) el("behavior").innerHTML+="<h3>Сигналы риска</h3>"+signals.map(t=>"<p>• "+t+"</p>").join("");
+    el("history").replaceChildren();
+    el("card").showModal();
+    const params=new URLSearchParams({customer_external_id:item.customer_external_id,latest_per_day:"true",limit:"10000"});
+    request("/predictions?"+params).then(history=>{
+      if(el("client").textContent!==item.customer_external_id) return;
+      const series=history.filter(v=>v.calculation_date<=activeDate).sort((a,b)=>a.calculation_date.localeCompare(b.calculation_date));
+      const first=Date.parse(series[0].calculation_date);
+      const points=series.map(v=>[6+348*(Date.parse(v.calculation_date)-first)/Math.max(1,Date.parse(activeDate)-first),90-84*v.probability]);
+      el("personal").innerHTML=`<svg viewBox="0 0 360 96"><path d="M6 6H354M6 48H354M6 90H354" stroke="#d4deed" stroke-dasharray="4 4"/><polyline fill="none" stroke="#315eea" stroke-width="3" points="${points.join(" ")}"/><circle cx="${points.at(-1)[0]}" cy="${points.at(-1)[1]}" r="4" fill="#315eea"/></svg>
+        <div class="bar"><small>${fmt(series[0].calculation_date)} · ${percent(+series[0].probability)}</small><small>${fmt(activeDate)} · ${percent(+item.probability)}</small></div>`;
+      for(const entry of series.sort((a,b)=>b.calculation_date.localeCompare(a.calculation_date))){
+        const row=el("history").insertRow();
+        if(entry.calculation_date===activeDate) row.className="chosen";
+        row.insertCell().textContent=fmt(entry.calculation_date);
+        row.insertCell().textContent=percent(+entry.probability);
+        row.insertCell().append(badge(entry));
+      }
+    }).catch(error=>{el("history").textContent=error.message});
+  }
+
+  function renderRows() {
+    el("rows").replaceChildren();
+    const start=page*10;
+    for(const item of items.slice(start,start+10)){
+      const row=el("rows").insertRow();
+      const button=document.createElement("button");
+      button.textContent=item.customer_external_id;
+      row.onclick=()=>showCard(item);
+      row.insertCell().append(button);
+      const n=+item.probability;
+      row.insertCell().innerHTML=`<div class="flex score"><b>${percent(n)}</b><span class="track"><i style="--tone:var(--${item.risk_level});width:${100*n}%"></i></span></div>`;
+      row.insertCell().append(badge(item));
+      const factor=row.insertCell();
+      factor.className="muted";
+      factor.textContent=item.recency_days==null?"—":fmt(new Date(Date.parse(item.calculation_date)-item.recency_days*86400000).toISOString().slice(0,10));
+    }
+    el("pages").hidden=items.length<=10;
+    el("range").textContent=(start+1)+"–"+Math.min(start+10,items.length)+" из "+items.length;
+    el("back").disabled=!page;
+    el("next").disabled=start+10>=items.length;
+  }
+  el("back").onclick=()=>{page--;renderRows()};
+  el("next").onclick=()=>{page++;renderRows()};
+
+  async function refreshList() {
+    const current=++listRequest;
+    const params=new URLSearchParams({calculation_date:activeDate,limit:"10000",latest_per_day:"true"});
+    if(el("risk").value) params.set("risk_level",el("risk").value);
+    if(el("search").value.trim()) params.set("customer_external_id",el("search").value.trim());
+    el("download").removeAttribute("href");
+    el("summary").textContent="Загрузка…";
+    el("rows").replaceChildren();
+    el("pages").hidden=true;
+    el("results").hidden=false;
+    if(["lower","upper","pause"].some(id=>!el(id).validity.valid)||Number(el("lower").value)>Number(el("upper").value||100)){
+      el("summary").textContent="Проверьте границы фильтра";return;
+    }
+    params.set("min_score",Number(el("lower").value)/100);
+    params.set("max_score",Number(el("upper").value||100)/100);
+    params.set("min_days",el("pause").value||0);
+    const predictions=await request("/predictions?"+params);
+    if(current!==listRequest) return;
+    el("download").href="/predictions/export?"+params;
+    page=0;
+    items=predictions.sort((a,b)=>b.probability-a.probability);
+    renderRows();
+    el("summary").textContent=fmt(activeDate)+" · "+(items.length===10000?"Первые 10 000 записей":items.length?"Найдено: "+items.length:"Нет совпадений");
+  }
+
+  async function readFile() {
+    const file = el("file").files[0];
+    if (!file) throw new Error("Выберите JSON-файл.");
+    const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+    if (!Array.isArray(data?.events) || !data.events.length) throw new Error("В файле должен быть непустой массив events.");
+    return data;
+  }
+
+  el("file").onchange = async () => {
+    el("series").hidden = true;
+    el("date").value = "";
+    try {
+      const data = await readFile();
+      el("date").value = data.calculation_date || "";
+      el("series").hidden = !Array.isArray(data.calculation_dates) || !data.calculation_dates.length;
+      el("status").textContent = "Покупок в файле: " + data.events.length;
+    } catch (error) { el("status").textContent = error.message; }
+  };
+  async function calculate(series) {
+    el("file").disabled=el("date").disabled=true;
+    el("calculate").disabled = true;
+    el("series").disabled = true;
+    el("status").textContent = "Расчёт выполняется…";
+    try {
+      const data = await readFile();
+      const dates = series ? [...new Set(data.calculation_dates)].sort() : [el("date").value];
+      let completed = 0;
+      el("progress").max=dates.length;
+      el("progress").value=0;
+      el("progress").hidden=!series;
+      for (const date of dates) {
+        el("status").textContent="Срез "+(completed+1)+" из "+dates.length+" · "+fmt(date);
+        const events = series ? data.events.filter(event => event.purchase_date <= date) : data.events;
+        await request("/predictions/calculate", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({events, calculation_date: date})
+        });
+        completed++;
+        el("progress").value=completed;
+        el("status").textContent = "Готово срезов: " + completed + " из " + dates.length;
+      }
+      resetExtra(); el("risk").value = "";
+      el("search").value = "";
+      await loadOverview(dates.at(-1));
+      el("importer").close();
+    } catch (error) { el("status").textContent = error.message; }
+    finally {
+      el("progress").hidden=true;
+      el("file").disabled=el("date").disabled=false;
+      el("calculate").disabled = false;
+      el("series").disabled = false;
+    }
+  }
+  const reportError = error => { el("summary").textContent = error.message; };
+  el("upload").onsubmit = event => { event.preventDefault(); calculate(false); };
+  el("series").onclick = () => calculate(true);
+  el("pause").onchange = el("upper").onchange = el("lower").onchange = el("risk").onchange = el("search").oninput = () => refreshList().catch(reportError);
+  el("snapshot").onchange = () => {
+    activeDate = el("snapshot").value;
+    renderMetrics();
+    refreshList().catch(reportError);
+  };
+  loadOverview().catch(error => { el("error").textContent = error.message; });
+</script>
+</html>

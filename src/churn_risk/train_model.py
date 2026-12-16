@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import joblib
+from catboost import CatBoostClassifier
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
@@ -44,6 +45,11 @@ def _models() -> dict[str, Pipeline]:
         "logistic_regression": Pipeline(
             [("prepare", scaled), ("model", LogisticRegression(max_iter=1000, class_weight="balanced", random_state=42))]
         ),
+        "catboost": Pipeline([
+            ("model", CatBoostClassifier(iterations=250, depth=6, learning_rate=0.06,
+                                        random_seed=42, auto_class_weights="Balanced",
+                                        verbose=False, allow_writing_files=False))
+        ]),
         "random_forest": Pipeline(
             [("prepare", imputed), ("model", RandomForestClassifier(n_estimators=300, min_samples_leaf=5, class_weight="balanced", n_jobs=-1, random_state=42))]
         ),
@@ -92,7 +98,14 @@ def train(csv_path: Path, model_path: Path, metrics_path: Path) -> dict[str, obj
     """Обучает модели с временным разделением и сохраняет лучший вариант."""
 
     purchases = load_purchase_history(csv_path)
-    snapshots = build_churn_snapshots(purchases, make_snapshot_dates(purchases))
+    # К первому дню демонстрации должны быть известны исходы валидации.
+    last = make_snapshot_dates(purchases)[-1]
+    horizon = pd.Timedelta(days=180)
+    validation = last.replace(day=1) - horizon
+    first = validation - horizon
+    if first <= purchases["purchase_date"].min():
+        raise ValueError("Недостаточно истории для разделения по времени")
+    snapshots = build_churn_snapshots(purchases, [first, validation, last])
     dates = sorted(snapshots["snapshot_date"].unique())
     if len(dates) < 3:
         raise ValueError("Для временного разделения требуется не менее трёх срезов")
@@ -151,6 +164,8 @@ def train(csv_path: Path, model_path: Path, metrics_path: Path) -> dict[str, obj
         "train_rows": int(train_rows.sum()),
         "validation_rows": int(validation_rows.sum()),
         "test_rows": int(test_rows.sum()),
+        "train_snapshot_date": str(first.date()),
+        "test_snapshot_date": str(last.date()),
         "validation_snapshot_date": str(pd.Timestamp(validation_date).date()),
         "validation_churn_rate": round(float(y_validation.mean()), 4),
         "test_churn_rate": round(float(y_test.mean()), 4),

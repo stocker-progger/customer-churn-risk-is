@@ -1,5 +1,23 @@
 # Информационная система прогнозирования клиентского оттока
 
+## Прогноз на 29 июня 2021 года
+
+Основной эксперимент описан в docs/june_metrics.json. Для сборки используются Python 3.12 и файл data/raw/amazon-purchases.csv за 2020–2021 годы. Идентификаторы заменяются условными кодами. Файлы данных, ключи подключения и обученные модели в Git не хранятся.
+
+```powershell
+python -m pip install -e ".[test]"
+python -m churn_risk.train_model --model models/june.joblib --metrics docs/june_metrics.json
+python -m churn_risk.june_dashboard
+$env:MODEL_PATH = "models/june.joblib"
+$env:DATABASE_URL = "sqlite:///./june_amazon.db"
+python -m uvicorn churn_risk.api:app --app-dir src --port 8141
+```
+
+Команда сборки требует отсутствия файла june_amazon.db. Для готовой базы достаточно задать переменные окружения и запустить сервер. При использовании PostgreSQL задайте DATABASE_URL в формате postgresql+psycopg://user:password@localhost:5432/dbname. Подключение к новой БД не переносит данные автоматически. Проверка выполняется командой python -m pytest -q.
+
+
+## Сведения о предыдущих версиях
+
 Система оценивает вероятность прекращения покупательской активности клиентов
 интернет-магазина. В расчёте используются история покупок, RFM-показатели и
 индивидуальный покупательский ритм. Результат содержит вероятность, уровень
@@ -119,3 +137,7 @@ python tests/load_test_api.py `
 Фактические результаты контрольного прогона приведены в
 `docs/load_test_results.json`, а пользовательские сценарии — в
 `docs/user_test_scenarios.md`.
+
+## Перенос в PostgreSQL
+
+Для пустой целевой схемы задайте DATABASE_URL и выполните python -m churn_risk.transfer_postgres. При расхождении сводок транзакция отменяется.
